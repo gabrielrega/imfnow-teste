@@ -1,0 +1,105 @@
+name: IMFNow – indicadores das bridge equations
+
+# Etapa 1 calibra o IMFNow na base completa; etapa 2 roda a avaliação fora da
+# amostra para m = 1, 2, 3 meses de informação em paralelo; etapa 3 grava os
+# resultados no ramo "resultados".
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "dados_bridge/**"
+      - "rodar_tuning_bridge.R"
+      - "rodar_oos_bridge.R"
+      - ".github/workflows/imfnow-bridge.yml"
+
+permissions:
+  contents: write
+
+env:
+  GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+  R_KEEP_PKG_SOURCE: no
+
+jobs:
+  tuning:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.3.3'
+          use-public-rspm: true
+      - name: Bibliotecas de sistema
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev libssl-dev libxml2-dev libuv1-dev libfontconfig1-dev libharfbuzz-dev libfribidi-dev libfreetype6-dev libpng-dev libtiff5-dev libjpeg-dev libglpk-dev cmake
+      - name: Cache da biblioteca R
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.R_LIBS_USER }}
+          key: rlib-4.3.3-${{ hashFiles('instalar.R') }}
+      - name: Instalar IMFNow e dependências
+        run: Rscript instalar.R
+      - name: Calibrar e gerar o nowcast
+        run: Rscript rodar_tuning_bridge.R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bridge-tuning
+          path: saida_tuning/
+
+  oos:
+    needs: tuning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        m: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.3.3'
+          use-public-rspm: true
+      - name: Bibliotecas de sistema
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev libssl-dev libxml2-dev libuv1-dev libfontconfig1-dev libharfbuzz-dev libfribidi-dev libfreetype6-dev libpng-dev libtiff5-dev libjpeg-dev libglpk-dev cmake
+      - name: Cache da biblioteca R
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.R_LIBS_USER }}
+          key: rlib-4.3.3-${{ hashFiles('instalar.R') }}
+      - name: Instalar IMFNow e dependências
+        run: Rscript instalar.R
+      - uses: actions/download-artifact@v4
+        with:
+          name: bridge-tuning
+          path: saida_tuning
+      - name: Avaliação fora da amostra (m = ${{ matrix.m }})
+        run: Rscript rodar_oos_bridge.R ${{ matrix.m }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bridge-oos-m${{ matrix.m }}
+          path: saida_oos/
+
+  publicar:
+    needs: [tuning, oos]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: resultados
+          path: pub
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bridge-*
+          path: pub/rodada-bridge-${{ github.run_id }}
+      - name: Enviar para o ramo resultados
+        run: |
+          cd pub
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Rodada com os indicadores das bridge equations (${{ github.run_id }})"
+          git push -q origin resultados

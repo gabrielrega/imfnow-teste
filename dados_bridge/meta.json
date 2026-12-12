@@ -1,0 +1,23 @@
+{
+  "data_coleta": "2026-12-12",
+  "ultimo_pib": "2026T3",
+  "alvo": "2026T4",
+  "meses_disp": {
+    "ibc": 1,
+    "pim": 1,
+    "pmc": 1
+  },
+  "m_atual": 1,
+  "amostra": [
+    "2003-04-01",
+    "2026-07-01"
+  ],
+  "n_origens": 70,
+  "primeira_origem": "2009-04-01",
+  "fontes": {
+    "pib": "SGS 22109",
+    "ibc": "SGS 24364",
+    "pim": "SGS 28503",
+    "pmc": "SGS 28473"
+  }
+}

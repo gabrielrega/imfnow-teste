@@ -1,0 +1,49 @@
+name: Publicar resultados no ramo "resultados"
+
+# Copia o artefato de uma execução do fluxo do IMFNow para o ramo
+# "resultados", para os arquivos ficarem acessíveis via git.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID da execução do fluxo do IMFNow"
+        required: true
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publicar-resultados.yml"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    env:
+      RUN_ID: ${{ github.event.inputs.run_id || '48965349484' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: saida-imfnow-bra
+          path: saida
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enviar para o ramo resultados
+        run: |
+          mkdir -p pub && cp -r saida "pub/execucao-${RUN_ID}"
+          cd pub
+          git init -q -b resultados
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}"
+          if git fetch -q --depth 1 origin resultados; then
+            git checkout -q -b tmp origin/resultados
+            mkdir -p "execucao-${RUN_ID}" && cp -r ../saida/. "execucao-${RUN_ID}/"
+            git branch -D resultados 2>/dev/null || true
+            git checkout -q -b resultados
+          fi
+          git add -A
+          git commit -q -m "Resultados da execução ${RUN_ID}"
+          git push -q origin resultados

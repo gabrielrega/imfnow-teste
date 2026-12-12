@@ -5,7 +5,15 @@
 options(Ncpus = max(1L, parallel::detectCores()))
 
 if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
-install.packages(c("remotes", "future", "ggplot2"))
+install.packages(c("remotes", "future", "ggplot2", "Rcpp"))
+
+# rangerts compila em C++11 (CXX_STD = CXX11), mas o RcppEigen atual exige
+# C++14. A versão 0.3.4.0.0 ainda aceita C++11.
+if (!requireNamespace("RcppEigen", quietly = TRUE) ||
+    packageVersion("RcppEigen") != "0.3.4.0.0") {
+  remotes::install_version("RcppEigen", version = "0.3.4.0.0",
+                           repos = "https://cran.r-project.org", upgrade = "never")
+}
 
 BiocManager::install("mixOmics", update = FALSE, ask = FALSE)
 
